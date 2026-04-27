@@ -36,14 +36,16 @@ public class GameManager : MonoBehaviour
     private BoardController m_boardController;
     private BottomTrayController m_bottomTrayController;
     private Coroutine m_autoPlayCoroutine;
-    private eAutoMode m_autoMode;
+    private Coroutine m_timeAttackCoroutine;
+    private ePlayMode m_playMode;
 
     private UIMainManager m_uiMenu;
-    public enum eAutoMode
+    public enum ePlayMode
     {
-        NONE,
-        WIN,
-        LOSE
+        MANUAL,
+        AUTO_WIN,
+        AUTO_LOSE,
+        TIME_ATTACK
     }
 
     private void Awake()
@@ -77,19 +79,25 @@ public class GameManager : MonoBehaviour
 
     public void StartManualGame()
     {
-        m_autoMode = eAutoMode.NONE;
+        m_playMode = ePlayMode.MANUAL;
         LoadLevel();
     }
 
     public void StartAutoPlayWin()
     {
-        m_autoMode = eAutoMode.WIN;
+        m_playMode = ePlayMode.AUTO_WIN;
         LoadLevel();
     }
 
     public void StartAutoPlayLose()
     {
-        m_autoMode = eAutoMode.LOSE;
+        m_playMode = ePlayMode.AUTO_LOSE;
+        LoadLevel();
+    }
+
+    public void StartTimeAttack()
+    {
+        m_playMode = ePlayMode.TIME_ATTACK;
         LoadLevel();
     }
 
@@ -104,7 +112,15 @@ public class GameManager : MonoBehaviour
         m_boardController.BoardClearedEvent += OnBoardCleared;
         m_boardController.TrayFullEvent += OnTrayFull;
 
-        m_boardController.StartGame(this, m_gameSettings, m_bottomTrayController, m_uiMenu.GetBoardRoot());
+        bool loseOnTrayFull = m_playMode != ePlayMode.TIME_ATTACK;
+        bool canReturnFromTray = m_playMode == ePlayMode.TIME_ATTACK;
+        m_boardController.StartGame(
+            this,
+            m_gameSettings,
+            m_bottomTrayController,
+            m_uiMenu.GetBoardRoot(),
+            loseOnTrayFull,
+            canReturnFromTray);
 
         State = eStateGame.GAME_STARTED;
 
@@ -114,17 +130,34 @@ public class GameManager : MonoBehaviour
             m_autoPlayCoroutine = null;
         }
 
-        if (m_autoMode != eAutoMode.NONE)
+        if (m_autoPlayCoroutine != null)
         {
-            m_autoPlayCoroutine = StartCoroutine(AutoPlayRoutine(m_autoMode));
+            StopCoroutine(m_autoPlayCoroutine);
+            m_autoPlayCoroutine = null;
+        }
+
+        if (m_playMode == ePlayMode.AUTO_WIN || m_playMode == ePlayMode.AUTO_LOSE)
+        {
+            m_autoPlayCoroutine = StartCoroutine(AutoPlayRoutine(m_playMode));
+        }
+
+        if (m_timeAttackCoroutine != null)
+        {
+            StopCoroutine(m_timeAttackCoroutine);
+            m_timeAttackCoroutine = null;
+        }
+
+        if (m_playMode == ePlayMode.TIME_ATTACK)
+        {
+            m_timeAttackCoroutine = StartCoroutine(TimeAttackCountdownRoutine(60f));
         }
     }
 
-    private IEnumerator AutoPlayRoutine(eAutoMode mode)
+    private IEnumerator AutoPlayRoutine(ePlayMode mode)
     {
         while (State == eStateGame.GAME_STARTED && m_boardController != null)
         {
-            bool moved = mode == eAutoMode.WIN
+            bool moved = mode == ePlayMode.AUTO_WIN
                 ? m_boardController.AutoMoveForWin()
                 : m_boardController.AutoMoveForLose();
 
@@ -134,6 +167,21 @@ public class GameManager : MonoBehaviour
             }
 
             yield return new WaitForSeconds(0.5f);
+        }
+    }
+
+    private IEnumerator TimeAttackCountdownRoutine(float duration)
+    {
+        float remaining = duration;
+        while (remaining > 0f && State == eStateGame.GAME_STARTED)
+        {
+            remaining -= Time.deltaTime;
+            yield return null;
+        }
+
+        if (State == eStateGame.GAME_STARTED)
+        {
+            SetState(eStateGame.GAME_LOSE);
         }
     }
 
@@ -162,6 +210,12 @@ public class GameManager : MonoBehaviour
         {
             StopCoroutine(m_autoPlayCoroutine);
             m_autoPlayCoroutine = null;
+        }
+
+        if (m_timeAttackCoroutine != null)
+        {
+            StopCoroutine(m_timeAttackCoroutine);
+            m_timeAttackCoroutine = null;
         }
 
         if (m_boardController)

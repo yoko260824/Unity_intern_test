@@ -97,7 +97,8 @@ public class Board
     private List<NormalItem.eNormalType> BuildInitialItemTypes()
     {
         int totalCells = boardSizeX * boardSizeY;
-        int valuesCount = Enum.GetValues(typeof(NormalItem.eNormalType)).Length;
+        NormalItem.eNormalType[] allTypes = (NormalItem.eNormalType[])Enum.GetValues(typeof(NormalItem.eNormalType));
+        int valuesCount = allTypes.Length;
         List<NormalItem.eNormalType> result = new List<NormalItem.eNormalType>(totalCells);
 
         if (totalCells % 3 != 0)
@@ -105,10 +106,17 @@ public class Board
             Debug.LogWarning("Board cell count is not divisible by 3. Please set board size so X*Y is divisible by 3.");
         }
 
-        int groups = totalCells / 3;
-        for (int i = 0; i < groups; i++)
+        // Ensure initial board contains all fish types.
+        for (int i = 0; i < allTypes.Length && result.Count + 3 <= totalCells; i++)
         {
-            NormalItem.eNormalType type = (NormalItem.eNormalType)(i % valuesCount);
+            result.Add(allTypes[i]);
+            result.Add(allTypes[i]);
+            result.Add(allTypes[i]);
+        }
+
+        while (result.Count + 3 <= totalCells)
+        {
+            NormalItem.eNormalType type = allTypes[UnityEngine.Random.Range(0, valuesCount)];
             result.Add(type);
             result.Add(type);
             result.Add(type);

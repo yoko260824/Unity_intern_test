@@ -17,20 +17,44 @@ public class BoardController : MonoBehaviour
     private Transform m_boardRoot;
     private int m_itemsLeftOnBoard;
     private bool m_gameOver;
+    private bool m_loseOnTrayFull;
+    private bool m_canReturnFromTray;
+    private readonly Dictionary<Item, Cell> m_homeCells = new Dictionary<Item, Cell>();
 
-    public void StartGame(GameManager gameManager, GameSettings gameSettings, BottomTrayController bottomTray, Transform boardRoot)
+    public void StartGame(
+        GameManager gameManager,
+        GameSettings gameSettings,
+        BottomTrayController bottomTray,
+        Transform boardRoot,
+        bool loseOnTrayFull,
+        bool canReturnFromTray)
     {
         gameManager.StateChangedAction += OnGameStateChange;
         m_cam = Camera.main;
         m_bottomTray = bottomTray;
         m_boardRoot = boardRoot == null ? this.transform : boardRoot;
+        m_loseOnTrayFull = loseOnTrayFull;
+        m_canReturnFromTray = canReturnFromTray;
 
         m_board = new Board(m_boardRoot, gameSettings);
         m_board.Fill();
         m_itemsLeftOnBoard = gameSettings.BoardSizeX * gameSettings.BoardSizeY;
+        CacheHomeCells();
 
         IsBusy = false;
         m_gameOver = false;
+    }
+
+    private void CacheHomeCells()
+    {
+        m_homeCells.Clear();
+        List<Cell> cells = m_board.GetFilledCells();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            Cell cell = cells[i];
+            if (cell == null || cell.Item == null) continue;
+            m_homeCells[cell.Item] = cell;
+        }
     }
 
     private void OnGameStateChange(GameManager.eStateGame state)
@@ -58,13 +82,40 @@ public class BoardController : MonoBehaviour
 
         if (!Input.GetMouseButtonDown(0)) return;
 
-        var hit = Physics2D.Raycast(m_cam.ScreenToWorldPoint(Input.mousePosition), Vector2.zero);
+        Vector3 worldPos = m_cam.ScreenToWorldPoint(Input.mousePosition);
+        worldPos.z = 0f;
+
+        if (m_canReturnFromTray && TryReturnItemFromTray(worldPos))
+        {
+            return;
+        }
+
+        var hit = Physics2D.Raycast(worldPos, Vector2.zero);
         if (hit.collider == null) return;
 
         Cell cell = hit.collider.GetComponent<Cell>();
         if (cell == null || cell.IsEmpty) return;
 
         MoveItemToBottomTray(cell);
+    }
+
+    private bool TryReturnItemFromTray(Vector3 worldPos)
+    {
+        Item item = m_bottomTray.TryPopByWorldPosition(worldPos);
+        if (item == null) return false;
+
+        Cell homeCell;
+        if (!m_homeCells.TryGetValue(item, out homeCell) || homeCell == null || !homeCell.IsEmpty)
+        {
+            m_bottomTray.TryAdd(item);
+            return false;
+        }
+
+        homeCell.Assign(item);
+        item.SetViewPosition(worldPos);
+        item.AnimationMoveToPosition();
+        m_itemsLeftOnBoard++;
+        return true;
     }
 
     private void MoveItemToBottomTray(Cell cell)
@@ -75,7 +126,14 @@ public class BoardController : MonoBehaviour
         bool wasAdded = m_bottomTray.TryAdd(item);
         if (!wasAdded)
         {
-            TrayFullEvent();
+            if (m_loseOnTrayFull)
+            {
+                TrayFullEvent();
+            }
+            else
+            {
+                cell.Assign(item);
+            }
             return;
         }
 
@@ -86,7 +144,7 @@ public class BoardController : MonoBehaviour
             return;
         }
 
-        if (m_bottomTray.IsFull)
+        if (m_loseOnTrayFull && m_bottomTray.IsFull)
         {
             TrayFullEvent();
         }

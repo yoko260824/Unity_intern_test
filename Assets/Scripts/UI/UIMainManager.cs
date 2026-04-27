@@ -155,6 +155,11 @@ public class UIMainManager : MonoBehaviour
         m_gameManager.StartAutoPlayLose();
     }
 
+    internal void StartTimeAttack()
+    {
+        m_gameManager.StartTimeAttack();
+    }
+
     internal void ShowGameMenu()
     {
         m_gameManager.SetState(GameManager.eStateGame.GAME_STARTED);

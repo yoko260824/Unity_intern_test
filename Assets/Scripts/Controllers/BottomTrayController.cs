@@ -12,6 +12,7 @@ public class BottomTrayController : MonoBehaviour
     [SerializeField] private Transform[] m_slotPoints;
     [SerializeField] private int m_capacity = 7;
     [SerializeField] private float m_moveDuration = 0.2f;
+    [SerializeField] private float m_pickRadius = 0.45f;
     [SerializeField] private Text m_countText;
 
     private readonly List<Item> m_items = new List<Item>();
@@ -83,7 +84,35 @@ public class BottomTrayController : MonoBehaviour
         if (m_slotPoints == null || m_slotPoints.Length == 0) return;
 
         int safeIndex = Mathf.Clamp(slotIndex, 0, m_slotPoints.Length - 1);
+        item.View.DOKill();
+        item.View.DOScale(Vector3.one * 0.9f, m_moveDuration * 0.5f).SetLoops(2, LoopType.Yoyo);
         item.View.DOMove(m_slotPoints[safeIndex].position, m_moveDuration);
+    }
+
+    public Item TryPopByWorldPosition(Vector3 worldPosition)
+    {
+        if (m_items.Count == 0 || m_slotPoints == null || m_slotPoints.Length == 0) return null;
+
+        int nearestSlot = -1;
+        float nearestDistance = float.MaxValue;
+        int maxIndex = Mathf.Min(m_items.Count - 1, m_slotPoints.Length - 1);
+        for (int i = 0; i <= maxIndex; i++)
+        {
+            float dist = Vector2.Distance(worldPosition, m_slotPoints[i].position);
+            if (dist < nearestDistance)
+            {
+                nearestDistance = dist;
+                nearestSlot = i;
+            }
+        }
+
+        if (nearestSlot < 0 || nearestDistance > m_pickRadius) return null;
+
+        Item item = m_items[nearestSlot];
+        m_items.RemoveAt(nearestSlot);
+        RelayoutItems();
+        NotifyTrayChanged();
+        return item;
     }
 
     private void RelayoutItems()
